@@ -89,7 +89,7 @@ The controller auto-starts the isolated DSH instance on launch. First run create
 
 ## Configuration · 配置
 
-All optional; the controller auto-detects Node and a global DSH install.
+All optional; the controller auto-detects Node and a global DSH install, including nvm, Homebrew (Intel & Apple Silicon) and standard npm locations. / 全部可选；控制器会自动探测 Node 与全局安装的 DSH，覆盖 nvm、Homebrew（Intel 与 Apple Silicon）及标准 npm 位置。
 
 | Variable | Default | Purpose |
 |---|---|---|

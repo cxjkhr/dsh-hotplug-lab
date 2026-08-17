@@ -55,6 +55,8 @@ function resolveDshBin() {
   if (process.platform === 'win32' && process.env.APPDATA) {
     candidates.push(path.join(process.env.APPDATA, 'npm', 'node_modules', relativeEntry))
   }
+  candidates.push(path.join(path.dirname(process.execPath), 'lib', 'node_modules', relativeEntry))
+  candidates.push(path.join(path.dirname(path.dirname(process.execPath)), 'lib', 'node_modules', relativeEntry))
   const npmCli = path.join(path.dirname(path.dirname(process.execPath)), 'node_modules', 'npm', 'bin', 'npm-cli.js')
   if (existsSync(npmCli)) {
     const result = spawnSync(process.execPath, [npmCli, 'root', '-g'], { encoding: 'utf8', windowsHide: true })

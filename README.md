@@ -2,6 +2,9 @@
 
 **A fully isolated, click-to-yank hot-plug lab for [DeepSeek Harness (DSH)](https://www.npmjs.com/package/@deepseek-ai/dsh).** Eject the web server, swap LLM providers, destroy tool fibers — all live, all real, all without touching your existing DSH installation.
 
+![DSH Hot-Plug Reactor control deck](assets/screenshot.png)
+
+
 **一个完全隔离的 DeepSeek Harness（DSH）热插拔实验台。** 拔掉 Web Server、热切换 LLM Provider、销毁工具 fiber——全部实时、全部真实，且完全不碰你本机原有的 DSH 环境。
 
 > [!NOTE]

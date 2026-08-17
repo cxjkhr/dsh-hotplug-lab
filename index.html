@@ -168,6 +168,45 @@
         </div>
       </header>
 
+      <div class="plugins-dash">
+        <div class="plugins-dash-head">
+          <div>
+            <small>MY PLUGINS // SELF-INSTALLED</small>
+            <h2>自装插件仪表盘</h2>
+          </div>
+          <div class="plugins-metrics">
+            <span><b id="plugins-installed-count">0</b> INSTALLED</span>
+            <span><b id="plugins-mounted-count">0</b> MOUNTED</span>
+            <span><b id="plugins-stored-count">0</b> IN BAY</span>
+          </div>
+        </div>
+        <div class="plugins-stage">
+          <div class="plugins-stage-grid" aria-hidden="true"></div>
+          <svg class="plugins-wires" id="plugins-wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div class="plugins-core">
+            <div class="plugins-core-ring" aria-hidden="true"></div>
+            <div class="plugins-core-disc">
+              <small>SELF-INSTALLED</small>
+              <strong id="plugins-core-count">0</strong>
+              <span id="plugins-core-caption">VAULT EMPTY</span>
+            </div>
+          </div>
+          <div class="plugins-stage-cards" id="plugins-stage-cards"></div>
+          <p class="plugins-empty" id="plugins-empty">拖入 DSH 包完成安装后<br>芯片会挂载到这个台面上</p>
+        </div>
+        <div class="remote-install-row">
+          <input id="remote-install-spec" placeholder="npm 包名（如 dsh-better-sidebar@0.12.3）或 .tgz/.tar.gz 的 https 直链" aria-label="远程安装">
+          <button id="remote-install-button" type="button">一键安装</button>
+        </div>
+        <div class="package-drop" id="package-drop" tabindex="0">
+          <input id="package-file" type="file" accept=".tar.gz,.tgz,application/gzip" hidden>
+          <span class="drop-glyph">⬡</span>
+          <div><strong>DROP DSH PACKAGE TO AUTO-INSTALL</strong><small>拖入 .tar.gz / .tgz · 隔离扫描 → 安全解压 → 安装成芯片 · 不自动运行</small></div>
+          <button id="choose-package" type="button">CHOOSE FILE</button>
+        </div>
+        <div class="import-grid" id="import-grid"><p>尚未放入外部包。</p></div>
+      </div>
+
       <div class="vault-workbench">
         <div class="warehouse-bank">
           <div class="warehouse-toolbar">
@@ -183,17 +222,11 @@
               <option value="stored">STORED</option>
               <option value="locked">LOCKED</option>
             </select>
-          </div>
-
-          <div class="package-drop" id="package-drop" tabindex="0">
-            <input id="package-file" type="file" accept=".tar.gz,.tgz,application/gzip" hidden>
-            <span class="drop-glyph">⬡</span>
-            <div><strong>DROP DSH PACKAGE TO AUTO-INSTALL</strong><small>拖入 .tar.gz / .tgz · 隔离扫描 → 安全解压 → 安装成芯片 · 不自动运行</small></div>
-            <button id="choose-package" type="button">CHOOSE FILE</button>
+            <button id="cabinet-hide-builtin" class="toggle-button" type="button" aria-pressed="false">HIDE BUILT-IN · 隐藏内建</button>
           </div>
 
           <div class="catalog-ledger">
-            <div class="ledger-head"><span>PROFILE COMPONENT CARDS</span><b id="catalog-visible">0 SHOWN</b></div>
+            <div class="ledger-head"><span>完整组件目录 // FULL CATALOG</span><b id="catalog-visible">0 SHOWN</b></div>
             <div class="catalog-grid" id="catalog-grid" aria-live="polite"></div>
           </div>
         </div>
@@ -229,14 +262,6 @@
         </div>
         <div class="preset-grid" id="preset-grid"></div>
         <div class="custom-builds" id="custom-builds"></div>
-      </div>
-
-      <div class="quarantine-vault">
-        <div class="quarantine-head">
-          <div><small>PACKAGE LIFECYCLE BAY</small><h2>隔离安装舱</h2></div>
-          <span>SCAN → UNPACK → INSTALL · MANUAL INSERT</span>
-        </div>
-        <div class="import-grid" id="import-grid"><p>尚未放入外部包。</p></div>
       </div>
     </section>
 

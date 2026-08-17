@@ -1,12 +1,15 @@
 import http from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
 import {
   access,
   cp,
   mkdir,
+  mkdtemp,
   open,
   readFile,
+  readdir,
   rename,
   rm,
   stat,
@@ -55,6 +58,7 @@ function resolveDshBin() {
   if (process.platform === 'win32' && process.env.APPDATA) {
     candidates.push(path.join(process.env.APPDATA, 'npm', 'node_modules', relativeEntry))
   }
+  candidates.push(path.join(path.dirname(process.execPath), 'node_modules', relativeEntry))
   candidates.push(path.join(path.dirname(process.execPath), 'lib', 'node_modules', relativeEntry))
   candidates.push(path.join(path.dirname(path.dirname(process.execPath)), 'lib', 'node_modules', relativeEntry))
   const npmCli = path.join(path.dirname(path.dirname(process.execPath)), 'node_modules', 'npm', 'bin', 'npm-cli.js')
@@ -406,13 +410,14 @@ function desiredEnabled(row) {
   return !row.baseDisabled
 }
 
-function catalogView(runtimeObservations = new Map()) {
+function catalogView(runtimeObservations = new Map(), manualPackages = new Set()) {
   const curated = new Map(COMPONENTS.map((item) => [item.id, item]))
   return catalogRows.map((row) => {
     const category = classifyCatalogRow(row.id)
     const enabled = desiredEnabled(row)
     const stats = state.stats[row.id] ?? { insertions: 0, ejections: 0, failures: 0 }
     const imported = state.importedPackages.find((item) => item.status === 'installed' && item.componentIds?.includes(row.id))
+    const manualMatch = !imported && manualPackages.has(row.packageName)
     const runtime = runtimeObservations.get(row.id) ?? null
     const stored = Boolean(imported && !enabled && !stats.insertions && !stats.ejections)
     let status = LOCKED_IDS.has(row.id)
@@ -443,7 +448,8 @@ function catalogView(runtimeObservations = new Map()) {
       runtime,
       dependencies: DEPENDENCY_HINTS[row.id] ?? row.inject,
       version: imported?.manifest?.version ?? '0.1.0-rc.6',
-      importedPackageId: imported?.id ?? null,
+      importedPackageId: imported?.id ?? (manualMatch ? `manual:${row.packageName}` : null),
+      manualInstall: manualMatch,
       requiresPreviewReload: Boolean(imported),
       stats,
     }
@@ -1297,11 +1303,27 @@ function publicBuild(build) {
   }
 }
 
+async function manualProfilePackages() {
+  const manifest = await readJson(PROFILE_MANIFEST)
+  const managed = new Set(
+    state.importedPackages
+      .filter((item) => item.status === 'installed' && item.manifest?.name)
+      .map((item) => item.manifest.name),
+  )
+  const manual = new Set()
+  for (const dependency of Object.keys(manifest?.dependencies ?? {})) {
+    if (dependency === '@deepseek-ai/dsh' || managed.has(dependency)) continue
+    manual.add(dependency)
+  }
+  return manual
+}
+
 async function cabinetPayload() {
   if (!catalogRows.length) refreshCatalog()
   const runtimeObservations = await importedRuntimeObservations()
+  const manualPackages = await manualProfilePackages()
   return {
-    catalog: catalogView(runtimeObservations),
+    catalog: catalogView(runtimeObservations, manualPackages),
     presets: PRESETS.map((preset) => publicBuild({ ...preset, builtin: true })),
     builds: state.builds.map(publicBuild),
     imports: state.importedPackages,
@@ -1526,7 +1548,7 @@ async function verifyInstalledPlugin(inspection) {
   const script = [
     "import { createRequire } from 'node:module'",
     `const require = createRequire(${JSON.stringify(packageManifestUrl)})`,
-    `const dependencies = ${JSON.stringify(dependencyNames)}.map(name => ({ name, path: require.resolve(name) }))`,
+    `const dependencies = ${JSON.stringify(dependencyNames)}.map(name => { try { return { name, path: require.resolve(name) } } catch { return { name, path: null, unresolved: true } } })`,
     `await import(${JSON.stringify(entryUrl)})`,
     "process.stdout.write(JSON.stringify({ importReady: true, dependencies }))",
   ].join(';')
@@ -1847,6 +1869,52 @@ async function importPackage(body) {
   return /\.(?:tar\.gz|tgz)$/i.test(filename) ? installImportedPackage(record.id) : record
 }
 
+const NPM_SPEC_PATTERN = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(@[a-zA-Z0-9][a-zA-Z0-9-._~+^]*)?$/
+
+async function installRemote(body = {}) {
+  const spec = String(body?.spec ?? '').trim()
+  if (!spec || spec.length > 300) throw Object.assign(new Error('spec is required'), { statusCode: 400 })
+
+  if (/^https?:\/\//i.test(spec)) {
+    const target = new URL(spec)
+    if (target.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(target.hostname)) {
+      throw Object.assign(new Error('only https package URLs are allowed'), { statusCode: 400 })
+    }
+    const response = await fetch(target, { signal: AbortSignal.timeout(60_000), redirect: 'follow' })
+    if (!response.ok) throw Object.assign(new Error(`download failed: HTTP ${response.status}`), { statusCode: 422 })
+    const buffer = Buffer.from(await response.arrayBuffer())
+    if (!buffer.length || buffer.length > 8 * 1024 * 1024) {
+      throw Object.assign(new Error('package must be between 1 byte and 8 MiB'), { statusCode: 413 })
+    }
+    const filename = path.basename(decodeURIComponent(target.pathname)).replace(/[^a-zA-Z0-9._@+-]/g, '_') || 'package.tgz'
+    return importPackage({ filename, dataBase64: buffer.toString('base64') })
+  }
+
+  if (!NPM_SPEC_PATTERN.test(spec)) throw Object.assign(new Error('invalid npm package spec (expected name or name@version)'), { statusCode: 400 })
+  const npmCli = path.join(path.dirname(NODE_EXE), 'node_modules', 'npm', 'bin', 'npm-cli.js')
+  const staging = await mkdtemp(path.join(tmpdir(), 'dsh-lab-npm-'))
+  try {
+    const args = ['pack', spec, '--pack-destination', staging, '--ignore-scripts', '--json']
+    const packed = existsSync(npmCli)
+      ? await runCommand(NODE_EXE, [npmCli, ...args], { cwd: staging, timeoutMs: 180_000 })
+      : await runCommand('npm', args, { cwd: staging, timeoutMs: 180_000 })
+    if (packed.code !== 0) {
+      throw Object.assign(new Error(`npm pack failed: ${tailText(packed.stderr || packed.stdout, 600)}`), { statusCode: 422 })
+    }
+    let filename = null
+    try {
+      const parsedPack = JSON.parse(packed.stdout)
+      filename = Array.isArray(parsedPack) ? parsedPack[0]?.filename : parsedPack?.filename
+    } catch {}
+    if (!filename) filename = (await readdir(staging)).find((entry) => /\.(?:tgz|tar\.gz)$/i.test(entry)) ?? null
+    if (!filename) throw Object.assign(new Error('npm pack produced no tarball'), { statusCode: 422 })
+    const data = await readFile(path.join(staging, filename))
+    return importPackage({ filename, dataBase64: data.toString('base64') })
+  } finally {
+    await rm(staging, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
 function sendJson(res, statusCode, body) {
   const payload = Buffer.from(JSON.stringify(body))
   res.writeHead(statusCode, {
@@ -1959,6 +2027,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/warehouse/import') {
       const body = await readBody(req)
       sendJson(res, 200, await commitMutation(() => importPackage(body)))
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/warehouse/install-remote') {
+      const body = await readBody(req)
+      sendJson(res, 200, await commitMutation(() => installRemote(body)))
       return
     }
 

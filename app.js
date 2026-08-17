@@ -582,9 +582,34 @@ function renderBuilds() {
     : '<p class="catalog-empty">还没有自定义装机方案。调整芯片后，在右上角保存当前状态。</p>'
 }
 
+async function installRemotePackage() {
+  const input = document.querySelector('#remote-install-spec')
+  const button = document.querySelector('#remote-install-button')
+  const spec = input.value.trim()
+  if (!spec) return
+  button.disabled = true
+  button.textContent = '安装中…'
+  try {
+    const record = await api('/api/warehouse/install-remote', { spec })
+    showToast(record.status === 'installed' ? 'PACKAGE INSTALLED' : 'PACKAGE QUARANTINED', `${record.manifest?.name ?? spec} · v${record.manifest?.version ?? '?'} · ${record.status}`)
+    input.value = ''
+  } catch (error) {
+    showToast('REMOTE INSTALL FAILED', error.message, true)
+  } finally {
+    button.disabled = false
+    button.textContent = '一键安装'
+    await refreshCabinet({ quiet: false })
+  }
+}
+
 function renderImports() {
   const imports = cabinetData?.imports ?? []
   document.querySelector('#vault-quarantine').textContent = imports.filter((item) => item.status !== 'installed').length
+  const installedRecords = imports.filter((item) => item.status === 'installed')
+  const manualNames = new Set((cabinetData?.catalog ?? []).filter((chip) => chip.manualInstall).map((chip) => chip.packageName))
+  document.querySelector('#plugins-installed-count').textContent = installedRecords.length + manualNames.size
+  document.querySelector('#plugins-stored-count').textContent = imports.length - installedRecords.length
+  document.querySelector('#plugins-mounted-count').textContent = (cabinetData?.catalog ?? []).filter((chip) => chip.importedPackageId && chip.desiredEnabled).length
   const labels = {
     quarantined: 'QUARANTINED',
     scanning: 'SCANNING ARCHIVE',
@@ -631,6 +656,90 @@ function renderImports() {
   `}).join('') : '<p>尚未放入外部包。</p>'
 }
 
+function packageChips(record) {
+  return (record.componentIds ?? [])
+    .map((id) => cabinetData?.catalog.find((chip) => chip.id === id))
+    .filter((chip) => chip && !chip.locked)
+}
+
+function renderPluginsStage() {
+  const stage = document.querySelector('#plugins-stage-cards')
+  if (!stage) return
+  const installed = (cabinetData?.imports ?? []).filter((item) => item.status === 'installed')
+  const manualGroups = new Map()
+  for (const chip of cabinetData?.catalog ?? []) {
+    if (!chip.manualInstall || !chip.packageName) continue
+    if (!manualGroups.has(chip.packageName)) {
+      manualGroups.set(chip.packageName, {
+        id: `manual:${chip.packageName}`,
+        manifest: { name: chip.packageName, version: chip.version ?? '0.0.0' },
+        componentIds: [],
+        manual: true,
+      })
+    }
+    manualGroups.get(chip.packageName).componentIds.push(chip.id)
+  }
+  const stagePackages = [...installed, ...manualGroups.values()]
+  const mountedChips = (cabinetData?.catalog ?? []).filter((chip) => chip.importedPackageId && chip.desiredEnabled).length
+
+  document.querySelector('#plugins-core-count').textContent = stagePackages.length
+  document.querySelector('#plugins-core-caption').textContent = stagePackages.length
+    ? `${mountedChips} CHIP${mountedChips === 1 ? '' : 'S'} MOUNTED`
+    : 'VAULT EMPTY'
+  document.querySelector('#plugins-empty').style.display = stagePackages.length ? 'none' : ''
+
+  const total = stagePackages.length
+  const geometry = (index) => {
+    const angle = (-90 + (360 / Math.max(total, 1)) * index) * Math.PI / 180
+    return { x: 50 + 38 * Math.cos(angle), y: 50 + 35 * Math.sin(angle) }
+  }
+
+  stage.innerHTML = stagePackages.map((record, index) => {
+    const { x, y } = geometry(index)
+    const chips = packageChips(record)
+    const mounted = chips.some((chip) => chip.desiredEnabled)
+    const label = mounted ? 'MOUNTED · LIVE' : chips.length ? 'STORED · NOT MOUNTED' : 'NO CHIPS'
+    return `
+      <article class="plugin-orbit-card ${mounted ? 'mounted' : ''}" style="left: ${x.toFixed(2)}%; top: ${y.toFixed(2)}%">
+        <small>${label}</small>
+        <h3 title="${escapeHtml(record.manifest?.name ?? record.filename)}">${escapeHtml(record.manifest?.name ?? record.filename)}</h3>
+        <span>v${escapeHtml(record.manifest?.version ?? '0.0.0')} · ${chips.length} CHIP${chips.length === 1 ? '' : 'S'}</span>
+        <button type="button" data-package-toggle="${escapeHtml(record.id)}" ${chips.length ? '' : 'disabled'}>${mounted ? 'EJECT ALL' : 'INSERT ALL'}</button>
+      </article>
+    `
+  }).join('')
+
+  document.querySelector('#plugins-wires').innerHTML = stagePackages.map((record, index) => {
+    const { x, y } = geometry(index)
+    const mounted = packageChips(record).some((chip) => chip.desiredEnabled)
+    return `<line x1="${x.toFixed(2)}" y1="${y.toFixed(2)}" x2="50" y2="50" class="${mounted ? 'mounted' : ''}"></line>`
+  }).join('')
+}
+
+async function togglePackageChips(packageId) {
+  if (cabinetBusy) return
+  const record = cabinetData?.imports?.find((item) => item.id === packageId)
+  if (!record) return
+  const chips = packageChips(record)
+  if (!chips.length) return
+  const enable = !chips.some((chip) => chip.desiredEnabled)
+  cabinetBusy = true
+  try {
+    for (const chip of chips) {
+      await api(`/api/catalog/${encodeURIComponent(chip.id)}`, { enabled: enable })
+    }
+    showToast(enable ? 'PACKAGE CHIPS INSERTED' : 'PACKAGE CHIPS EJECTED', `${record.manifest?.name ?? record.filename} · ${chips.length} chip${chips.length === 1 ? '' : 's'}`)
+    await wait(1_400)
+    await Promise.all([refresh({ quiet: false }), refreshCabinet({ quiet: false })])
+    if (chips.some((chip) => chip.requiresPreviewReload)) reloadPreview()
+  } catch (error) {
+    showToast('PACKAGE TOGGLE FAILED', error.message, true)
+    await Promise.all([refresh({ quiet: true }), refreshCabinet({ quiet: false })])
+  } finally {
+    cabinetBusy = false
+  }
+}
+
 function renderCabinet() {
   if (!cabinetData) return
   const categorySelect = document.querySelector('#cabinet-category')
@@ -642,9 +751,10 @@ function renderCabinet() {
   const text = document.querySelector('#cabinet-search').value.trim().toLowerCase()
   const stateFilter = document.querySelector('#cabinet-state').value
   const categoryFilter = categorySelect.value
+  const hideBuiltin = document.querySelector('#cabinet-hide-builtin').getAttribute('aria-pressed') === 'true'
   const visible = cabinetData.catalog.filter((chip) => {
     const haystack = [chip.id, chip.label, chip.packageName, chip.category, ...(chip.dependencies ?? [])].join(' ').toLowerCase()
-    return (!text || haystack.includes(text)) && (stateFilter === 'all' || chip.status === stateFilter) && (categoryFilter === 'all' || chip.category === categoryFilter)
+    return (!hideBuiltin || chip.importedPackageId) && (!text || haystack.includes(text)) && (stateFilter === 'all' || chip.status === stateFilter) && (categoryFilter === 'all' || chip.category === categoryFilter)
   })
 
   const inserted = cabinetData.catalog.filter((chip) => ['inserted', 'locked'].includes(chip.status)).length
@@ -680,6 +790,7 @@ function renderCabinet() {
   renderInspector(selectedChip())
   renderBuilds()
   renderImports()
+  renderPluginsStage()
 }
 
 async function refreshCabinet({ quiet = true } = {}) {
@@ -876,6 +987,21 @@ function setupCabinetInteractions() {
   for (const selector of ['#cabinet-search', '#cabinet-category', '#cabinet-state']) {
     document.querySelector(selector).addEventListener(selector === '#cabinet-search' ? 'input' : 'change', renderCabinet)
   }
+  const hideBuiltinButton = document.querySelector('#cabinet-hide-builtin')
+  hideBuiltinButton.addEventListener('click', () => {
+    const next = hideBuiltinButton.getAttribute('aria-pressed') !== 'true'
+    hideBuiltinButton.setAttribute('aria-pressed', String(next))
+    hideBuiltinButton.classList.toggle('active', next)
+    renderCabinet()
+  })
+  document.querySelector('#plugins-stage-cards').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-package-toggle]')
+    if (button) togglePackageChips(button.dataset.packageToggle)
+  })
+  document.querySelector('#remote-install-button').addEventListener('click', installRemotePackage)
+  document.querySelector('#remote-install-spec').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') installRemotePackage()
+  })
   document.querySelector('#preset-grid').addEventListener('click', (event) => {
     const button = event.target.closest('[data-load-build]')
     if (button) loadBuild(button.dataset.loadBuild)

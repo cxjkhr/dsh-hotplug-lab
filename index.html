@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>DSH Hot-Plug Reactor</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <canvas id="particle-field" aria-hidden="true"></canvas>
+  <div class="noise" aria-hidden="true"></div>
+  <div class="scanline" aria-hidden="true"></div>
+
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          <p class="eyebrow">DEEPSEEK HARNESS // LIVE ARCHITECTURE LAB</p>
+          <h1>HOT-PLUG <span>REACTOR</span></h1>
+        </div>
+      </div>
+      <div class="system-strip">
+        <div class="metric"><small>CORE PID</small><strong id="metric-pid">——</strong></div>
+        <div class="metric"><small>WEB LATENCY</small><strong id="metric-latency">——</strong></div>
+        <div class="metric"><small>PATCH REV</small><strong id="metric-revision">R000</strong></div>
+        <div class="metric"><small>LAB TIME</small><strong id="metric-time">00:00:00</strong></div>
+      </div>
+    </header>
+
+    <section class="stage" aria-label="DSH 模块插拔实验台">
+      <div class="stage-grid" aria-hidden="true"></div>
+      <svg class="wires" viewBox="0 0 1200 720" preserveAspectRatio="none" aria-hidden="true">
+        <g id="wire-layer"></g>
+      </svg>
+
+      <div class="core" id="dsh-core">
+        <div class="core-halo halo-a"></div>
+        <div class="core-halo halo-b"></div>
+        <div class="core-bracket bracket-a"></div>
+        <div class="core-bracket bracket-b"></div>
+        <div class="core-disc">
+          <div class="core-radar"></div>
+          <div class="core-copy">
+            <small>ISOLATED HOST</small>
+            <strong>DSH</strong>
+            <span id="core-state">BOOTING</span>
+          </div>
+        </div>
+        <div class="core-foot">
+          <span class="pulse-dot"></span>
+          <span id="core-caption">等待 3081 响应</span>
+        </div>
+      </div>
+
+      <div class="module-grid" id="module-grid" aria-live="polite"></div>
+
+      <aside class="diagnostic-panel">
+        <div class="panel-head">
+          <div>
+            <small>OBSERVATION BUS</small>
+            <h2>现场证据</h2>
+          </div>
+          <span class="live-pill"><i></i> LIVE</span>
+        </div>
+        <div class="probe-visual">
+          <div class="probe-orbit"><span></span></div>
+          <div>
+            <small>PROBE GENERATION</small>
+            <strong id="probe-generation">NO SIGNAL</strong>
+            <span id="probe-version">VERSION ——</span>
+          </div>
+        </div>
+        <dl class="evidence-list">
+          <div><dt>HEARTBEAT</dt><dd id="probe-age">——</dd></div>
+          <div><dt>TOOL SCHEMAS</dt><dd id="tool-count">——</dd></div>
+          <div><dt>SESSION SERVICE</dt><dd id="session-signal">——</dd></div>
+          <div><dt>MOUNTS</dt><dd id="probe-mounts">0</dd></div>
+          <div><dt>DISPOSES</dt><dd id="probe-disposes">0</dd></div>
+          <div><dt>ACTIVE LLM</dt><dd id="reactor-provider-active">——</dd></div>
+          <div><dt>LLM ROUTES</dt><dd id="reactor-provider-routes">——</dd></div>
+          <div><dt>LAST RESPONSE</dt><dd id="reactor-provider-response">——</dd></div>
+          <div><dt>WEB ROUTE</dt><dd id="web-route">OFFLINE</dd></div>
+        </dl>
+        <button class="swap-button" id="swap-probe" type="button">
+          <span class="swap-icon">⇄</span>
+          <span><small>LIVE REPLACEMENT</small>更换 Probe 版本</span>
+        </button>
+        <p class="proof-note">心跳和销毁计数由 DSH 进程里的真实 Probe 写入，不是前端动画推测。</p>
+      </aside>
+    </section>
+
+    <section class="control-rail">
+      <div class="action-group">
+        <button class="rail-button primary" id="start-lab" type="button"><span>▶</span> START</button>
+        <button class="rail-button" id="restart-lab" type="button"><span>↻</span> RESTART</button>
+        <button class="rail-button danger" id="stop-lab" type="button"><span>■</span> STOP</button>
+        <a class="rail-button link" id="open-dsh" href="http://127.0.0.1:3081" target="_blank" rel="noreferrer"><span>↗</span> OPEN DSH</a>
+      </div>
+      <div class="action-group right">
+        <button class="rail-button cinematic" id="demo-sequence" type="button"><span>◉</span> AUTO DEMO</button>
+        <button class="rail-button" id="reset-array" type="button"><span>◇</span> RESTORE ALL</button>
+      </div>
+    </section>
+
+    <section class="scenario-deck" aria-label="可视化实验例子">
+      <div class="scenario-intro">
+        <small>GUIDED FAILURE SCENARIOS</small>
+        <h2>一键看懂后台发生了什么</h2>
+        <p>每个例子会自动拔出、停留观察、再恢复，并打开实时 X-Ray。</p>
+      </div>
+      <button class="scenario-card" type="button" data-scenario="probe">
+        <span class="scenario-number">01</span>
+        <span class="scenario-diagram"><i>PLUGIN</i><b>→</b><i class="fault">HEARTBEAT ×</i></span>
+        <strong>插件销毁</strong>
+        <small>Probe dispose · tools unregister · generation renewal</small>
+      </button>
+      <button class="scenario-card" type="button" data-scenario="cascade">
+        <span class="scenario-number">02</span>
+        <span class="scenario-diagram"><i>TOOLS</i><b>→</b><i class="fault">PROBE ×</i></span>
+        <strong>依赖级联</strong>
+        <small>拔掉 Tool Registry，看依赖它的 Probe 一起退出</small>
+      </button>
+      <button class="scenario-card" type="button" data-scenario="web">
+        <span class="scenario-number">03</span>
+        <span class="scenario-diagram"><i>HOST ✓</i><b>→</b><i class="fault">HTTP ×</i></span>
+        <strong>网页断线，核心不死</strong>
+        <small>3081 offline · PID unchanged · 3091 rescue path</small>
+      </button>
+    </section>
+
+    <section class="observable-lab" aria-label="肉眼可见的热插拔组件">
+      <div class="observable-rack">
+        <div class="observable-head">
+          <div>
+            <small>VISIBLE EFFECT RACK</small>
+            <h2>拔掉后，马上能看见少了什么</h2>
+          </div>
+          <span class="rack-counter"><b id="rack-tool-count">——</b> TOOLS LIVE</span>
+        </div>
+        <div class="service-matrix">
+          <span data-service="sessions"><i></i> SESSION</span>
+          <span data-service="systemPrompt"><i></i> PROMPT</span>
+          <span data-service="agentLoop"><i></i> AGENT LOOP</span>
+          <span data-service="llm"><i></i> LLM CORE</span>
+        </div>
+        <div class="observable-grid" id="observable-grid"></div>
+        <div class="tool-roster">
+          <small>LIVE TOOL ROSTER</small>
+          <div id="tool-roster-list">等待 Probe 扫描……</div>
+        </div>
+      </div>
+      <div class="surface-preview">
+        <div class="preview-head">
+          <div>
+            <small>LIVE DSH SURFACE // 3081</small>
+            <h2>前端拆解预览</h2>
+          </div>
+          <div class="preview-actions">
+            <span id="preview-state"><i></i> ONLINE</span>
+            <button id="reload-preview" type="button">↻ RELOAD</button>
+            <a id="preview-open" href="http://127.0.0.1:3081/" target="_blank" rel="noreferrer">↗ OPEN</a>
+          </div>
+        </div>
+        <div class="preview-frame-shell">
+          <iframe id="dsh-preview" src="http://127.0.0.1:3081/" title="实验 DSH 实时界面"></iframe>
+          <div class="preview-offline" id="preview-offline"><strong>DSH SURFACE OFFLINE</strong><span>Host 可能仍在运行；检查 Web Server 与 API Gateway。</span></div>
+          <div class="preview-session-blocked" id="preview-session-blocked"><strong>SEND PATH BLOCKED</strong><span>SESSION SERVICE OFFLINE · 页面仍在，但会话无法创建、读取或追加</span></div>
+        </div>
+        <p>拔掉 UI 模块后预览会自动重新加载。你看到的侧边栏、设置页或对话区消失，来自 DSH 自己的新启动清单。</p>
+      </div>
+    </section>
+
+    <section class="harness-vault" aria-label="活体 Harness 收藏柜">
+      <header class="vault-head">
+        <div>
+          <small>LIVING HARNESS VAULT // COMPLETE PROFILE CATALOG</small>
+          <h2>活体 Harness 收藏柜</h2>
+          <p>卡片是当前 DSH profile 的真实组件。外部 DSH 包会先隔离扫描，再自动解压和安装；安装完成仍保持拔出，拖到插槽才真正运行。</p>
+        </div>
+        <div class="vault-metrics">
+          <span><b id="vault-total">——</b> TOTAL</span>
+          <span><b id="vault-inserted">——</b> INSERTED</span>
+          <span><b id="vault-ejected">——</b> EJECTED</span>
+          <span class="quarantine"><b id="vault-quarantine">0</b> QUARANTINED</span>
+        </div>
+      </header>
+
+      <div class="vault-workbench">
+        <div class="warehouse-bank">
+          <div class="warehouse-toolbar">
+            <label class="cabinet-search"><span>⌕</span><input id="cabinet-search" type="search" placeholder="搜索组件 / 包名 / 依赖"></label>
+            <select id="cabinet-category" aria-label="按类别筛选"><option value="all">ALL CATEGORIES</option></select>
+            <select id="cabinet-state" aria-label="按状态筛选">
+              <option value="all">ALL STATES</option>
+              <option value="inserted">INSERTED</option>
+              <option value="starting">RUNTIME STARTING</option>
+              <option value="requested">INSERT REQUESTED</option>
+              <option value="faulted">RUNTIME FAULT</option>
+              <option value="ejected">EJECTED</option>
+              <option value="stored">STORED</option>
+              <option value="locked">LOCKED</option>
+            </select>
+          </div>
+
+          <div class="package-drop" id="package-drop" tabindex="0">
+            <input id="package-file" type="file" accept=".tar.gz,.tgz,application/gzip" hidden>
+            <span class="drop-glyph">⬡</span>
+            <div><strong>DROP DSH PACKAGE TO AUTO-INSTALL</strong><small>拖入 .tar.gz / .tgz · 隔离扫描 → 安全解压 → 安装成芯片 · 不自动运行</small></div>
+            <button id="choose-package" type="button">CHOOSE FILE</button>
+          </div>
+
+          <div class="catalog-ledger">
+            <div class="ledger-head"><span>PROFILE COMPONENT CARDS</span><b id="catalog-visible">0 SHOWN</b></div>
+            <div class="catalog-grid" id="catalog-grid" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <aside class="mainboard-bay">
+          <div class="board-label"><span>DSH MAINBOARD // SLOT A-01</span><i id="slot-led"></i></div>
+          <div class="insertion-socket" id="insertion-socket">
+            <div class="socket-rings"><i></i><i></i><i></i></div>
+            <span class="socket-core">DROP<br>CHIP</span>
+            <small>拖入卡片执行 INSERT</small>
+          </div>
+          <div class="board-buses">
+            <span><i></i> PROFILE PATCH</span>
+            <span><i></i> HMR WATCH</span>
+            <span><i></i> FIBER LIFECYCLE</span>
+            <span><i></i> RUNTIME PROBE</span>
+          </div>
+          <div class="chip-inspector" id="chip-inspector">
+            <small>CHIP INSPECTOR</small>
+            <h3>选择一张组件卡</h3>
+            <p>这里会显示版本、兼容性、依赖、插拔次数和故障记录。</p>
+          </div>
+        </aside>
+      </div>
+
+      <div class="build-library">
+        <div class="build-head">
+          <div><small>MACHINE LOADOUTS</small><h2>装机方案</h2></div>
+          <form id="save-build-form" class="save-build-form">
+            <input id="save-build-name" maxlength="40" placeholder="给当前装机命名" aria-label="装机方案名称">
+            <button type="submit">＋ SAVE CURRENT</button>
+          </form>
+        </div>
+        <div class="preset-grid" id="preset-grid"></div>
+        <div class="custom-builds" id="custom-builds"></div>
+      </div>
+
+      <div class="quarantine-vault">
+        <div class="quarantine-head">
+          <div><small>PACKAGE LIFECYCLE BAY</small><h2>隔离安装舱</h2></div>
+          <span>SCAN → UNPACK → INSTALL · MANUAL INSERT</span>
+        </div>
+        <div class="import-grid" id="import-grid"><p>尚未放入外部包。</p></div>
+      </div>
+    </section>
+
+    <section class="lower-deck">
+      <div class="timeline-panel">
+        <div class="panel-head compact">
+          <div><small>FIBER LIFECYCLE FEED</small><h2>插拔事件流</h2></div>
+          <button id="toggle-logs" class="ghost-button" type="button">SHOW DSH LOG</button>
+        </div>
+        <div id="timeline" class="timeline"></div>
+      </div>
+      <div class="scope-panel">
+        <div class="scope-head"><span>LAB SCOPE</span><strong>SAFE / ISOLATED</strong></div>
+        <p>独立 <code>DSH_HOME</code> · 端口 <code>3081</code> · 控制台 <code>3091</code></p>
+        <p>点击卡片会重写实验 profile 的 patch；DSH 的配置监听器再执行真实 mount / dispose。</p>
+        <div class="legend">
+          <span><i class="dot live"></i> 已观测在线</span>
+          <span><i class="dot requested"></i> 配置已提交</span>
+          <span><i class="dot offline"></i> 已拔出 / 不可达</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="log-dialog">
+    <div class="dialog-head">
+      <div><small>RAW PROCESS TELEMETRY</small><h2>DSH LOG</h2></div>
+      <button id="close-logs" type="button" aria-label="关闭">×</button>
+    </div>
+    <pre id="raw-logs">暂无日志</pre>
+  </dialog>
+
+  <section class="impact-hud" id="impact-hud" aria-live="polite" aria-label="后台行为 X-Ray">
+    <header class="impact-head">
+      <div>
+        <small>BACKEND X-RAY // LIVE LIFECYCLE</small>
+        <h2><span id="impact-component">Probe Reactor</span> <em id="impact-action">EJECT</em></h2>
+      </div>
+      <div class="impact-head-actions">
+        <span class="impact-phase" id="impact-phase"><i></i> OBSERVING</span>
+        <button id="close-impact" type="button" aria-label="关闭后台行为面板">×</button>
+      </div>
+    </header>
+    <div class="impact-flow" id="impact-flow"></div>
+    <div class="impact-evidence" id="impact-evidence"></div>
+    <p class="impact-verdict" id="impact-verdict">等待实验动作。</p>
+  </section>
+
+  <div class="toast-stack" id="toast-stack" aria-live="assertive"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

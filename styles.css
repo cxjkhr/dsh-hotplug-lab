@@ -925,6 +925,44 @@ dialog::backdrop { background: rgba(0, 4, 8, .8); backdrop-filter: blur(7px); }
 .provider-error { position: relative; z-index: 1; display: none; margin: 12px 0 0; padding: 12px 14px; color: #ffd9e2; border-left: 3px solid var(--red); background: rgba(85,13,34,.24); font: 650 13px/1.5 var(--mono); }
 .provider-error.visible { display: block; }
 
+#particle-field { opacity: .3; }
+.noise { opacity: .07; }
+.scanline { display: none; }
+
+body {
+  background:
+    radial-gradient(circle at 50% 34%, rgba(0, 192, 255, .07), transparent 31rem),
+    radial-gradient(circle at 4% 8%, rgba(63, 124, 255, .06), transparent 25rem),
+    linear-gradient(155deg, #03060a 0%, #071018 53%, #030609 100%);
+}
+
+.halo-a { animation-duration: 46s; }
+.halo-b { animation-duration: 32s; }
+.bracket-a { animation-duration: 18s; filter: none; }
+.bracket-b { animation-duration: 13s; }
+.core-radar { animation-duration: 9s; opacity: .35; }
+.wires { opacity: .55; }
+.wire-glow { animation-duration: 5s; filter: none; }
+.stage-grid { opacity: .15; }
+.probe-orbit { animation-duration: 14s; }
+.socket-rings, .socket-rings i { animation-duration: 42s; }
+.socket-rings i:nth-child(1) { animation-duration: 28s; }
+.socket-rings i:nth-child(2) { animation-duration: 20s; }
+.bus-track i { animation-duration: 4.6s; }
+.pulse-dot { animation-duration: 2.4s; }
+
+h1 span { text-shadow: 0 0 13px rgba(99, 245, 255, .3); }
+.core-copy strong { text-shadow: 0 0 17px rgba(99, 245, 255, .3); }
+.core-disc { box-shadow: 0 0 30px rgba(0, 217, 255, .12), inset 0 0 34px rgba(0, 217, 255, .09); }
+.brand-mark { box-shadow: 0 0 14px rgba(0, 217, 255, .14), inset 0 0 12px rgba(0, 217, 255, .08); }
+.brand-mark::after { box-shadow: 0 0 11px var(--cyan); }
+.socket-core { text-shadow: 0 0 8px var(--cyan); }
+.drop-glyph { text-shadow: 0 0 9px rgba(255, 202, 104, .3); }
+
+.scenario-intro p { color: #7d93a2; }
+.proof-note { color: #93a8b5; }
+.surface-preview > p { color: #9db1bd; }
+
 @media (max-width: 1280px) {
   .system-strip .metric { min-width: 116px; padding-inline: 12px; }
   .stage { height: 820px; }

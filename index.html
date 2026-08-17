@@ -24,6 +24,17 @@
         </div>
       </div>
       <div class="system-strip">
+        <div class="metric watch-metric">
+          <label for="watch-select">WATCH</label>
+          <div class="watch-row">
+            <select id="watch-select" aria-label="监控目标">
+              <option value="http://127.0.0.1:3080">3080 PROD</option>
+              <option value="http://127.0.0.1:3081">3081 LAB</option>
+              <option value="custom">自定义…</option>
+            </select>
+            <strong id="metric-prod">——</strong>
+          </div>
+        </div>
         <div class="metric"><small>CORE PID</small><strong id="metric-pid">——</strong></div>
         <div class="metric"><small>WEB LATENCY</small><strong id="metric-latency">——</strong></div>
         <div class="metric"><small>PATCH REV</small><strong id="metric-revision">R000</strong></div>
@@ -169,6 +180,7 @@
       </header>
 
       <div class="plugins-dash">
+        <p class="production-banner" id="production-banner" hidden><strong>PRODUCTION SNAPSHOT · 只读快照</strong><span>正在显示 <b id="production-banner-home">~/.dsh</b> 的插件快照；安装与插拔操作只对隔离实验台 (3081) 有效。</span></p>
         <div class="plugins-dash-head">
           <div>
             <small>MY PLUGINS // SELF-INSTALLED</small>

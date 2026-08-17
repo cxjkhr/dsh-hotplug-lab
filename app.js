@@ -469,6 +469,24 @@ function render(status) {
     document.querySelector('#dsh-preview').src = `${dshBase}/`
   }
   document.querySelector('#metric-pid').textContent = status.lab.pid ?? 'OFFLINE'
+  const prod = status.production
+  if (prod) {
+    const prodMetric = document.querySelector('#metric-prod')
+    prodMetric.textContent = prod.probe.online ? `${prod.probe.status} · ${prod.probe.latencyMs} ms` : 'OFFLINE'
+    prodMetric.style.color = prod.probe.online ? 'var(--green)' : 'var(--red)'
+    let watchHost = ''
+    try { watchHost = new URL(prod.url).host } catch { watchHost = prod.url }
+    prodMetric.title = `${watchHost}${prod.pid ? ` · PID ${prod.pid}` : ''} · read-only watch`
+  }
+
+  productionSnapshot = status.production?.snapshot?.available ? status.production.snapshot : null
+  const pluginsDash = document.querySelector('.plugins-dash')
+  const wasProduction = pluginsDash.classList.contains('mode-production')
+  pluginsDash.classList.toggle('mode-production', Boolean(productionSnapshot))
+  document.querySelector('#production-banner').hidden = !productionSnapshot
+  if (productionSnapshot) document.querySelector('#production-banner-home').textContent = productionSnapshot.home
+  if (wasProduction !== Boolean(productionSnapshot)) renderPluginsStage()
+  else if (productionSnapshot) renderPluginsStage()
   document.querySelector('#metric-latency').textContent = status.lab.web.online ? `${status.lab.web.latencyMs} ms` : 'NO ROUTE'
   document.querySelector('#metric-revision').textContent = `R${String(status.patch.revision).padStart(3, '0')}`
   document.querySelector('#metric-time').textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false })
@@ -494,9 +512,46 @@ function render(status) {
   renderLogs(status.logs)
 }
 
+const WATCH_STORAGE_KEY = 'dsh-lab-watch-target'
+let watchTarget = localStorage.getItem(WATCH_STORAGE_KEY) || 'http://127.0.0.1:3080'
+let productionSnapshot = null
+
+function normalizeWatchTarget(value) {
+  if (/^https?:\/\//i.test(value)) return value
+  const port = Number.parseInt(value, 10)
+  if (Number.isInteger(port) && port > 0 && port < 65536) return `http://127.0.0.1:${port}`
+  return null
+}
+
+function syncWatchSelect() {
+  const select = document.querySelector('#watch-select')
+  const known = [...select.options].some((option) => option.value === watchTarget)
+  select.value = known ? watchTarget : 'custom'
+}
+
+function setupWatchSelect() {
+  const select = document.querySelector('#watch-select')
+  syncWatchSelect()
+  select.addEventListener('change', () => {
+    if (select.value === 'custom') {
+      const answer = prompt('输入要监控的目标：端口（如 3000）或完整 URL（如 http://192.168.1.5:8000）', watchTarget)
+      const normalized = answer ? normalizeWatchTarget(answer.trim()) : null
+      if (!normalized) {
+        syncWatchSelect()
+        return
+      }
+      watchTarget = normalized
+    } else {
+      watchTarget = select.value
+    }
+    localStorage.setItem(WATCH_STORAGE_KEY, watchTarget)
+    refresh({ quiet: false })
+  })
+}
+
 async function refresh({ quiet = true } = {}) {
   try {
-    const response = await fetch('/api/status', { cache: 'no-store' })
+    const response = await fetch(`/api/status?watch=${encodeURIComponent(watchTarget)}`, { cache: 'no-store' })
     if (!response.ok) throw new Error(`status ${response.status}`)
     const status = await response.json()
     render(status)
@@ -665,6 +720,35 @@ function packageChips(record) {
 function renderPluginsStage() {
   const stage = document.querySelector('#plugins-stage-cards')
   if (!stage) return
+
+  if (productionSnapshot) {
+    const packages = productionSnapshot.packages
+    document.querySelector('#plugins-core-count').textContent = packages.length
+    document.querySelector('#plugins-core-caption').textContent = 'PRODUCTION SNAPSHOT'
+    document.querySelector('#plugins-empty').style.display = packages.length ? 'none' : ''
+    const total = packages.length
+    const geometry = (index) => {
+      const angle = (-90 + (360 / Math.max(total, 1)) * index) * Math.PI / 180
+      return { x: 50 + 38 * Math.cos(angle), y: 50 + 35 * Math.sin(angle) }
+    }
+    stage.innerHTML = packages.map((record, index) => {
+      const { x, y } = geometry(index)
+      return `
+        <article class="plugin-orbit-card ${record.mounted ? 'mounted' : ''}" style="left: ${x.toFixed(2)}%; top: ${y.toFixed(2)}%">
+          <small>${record.mounted ? 'MOUNTED · READ ONLY' : record.componentIds.length ? 'DISABLED · READ ONLY' : 'INSTALLED · READ ONLY'}</small>
+          <h3 title="${escapeHtml(record.name)}">${escapeHtml(record.name)}</h3>
+          <span>v${escapeHtml(record.version)} · ${record.componentIds.length} CHIP${record.componentIds.length === 1 ? '' : 'S'}</span>
+          <button type="button" disabled title="生产快照只读">READ ONLY</button>
+        </article>
+      `
+    }).join('')
+    document.querySelector('#plugins-wires').innerHTML = packages.map((record, index) => {
+      const { x, y } = geometry(index)
+      return `<line x1="${x.toFixed(2)}" y1="${y.toFixed(2)}" x2="50" y2="50" class="${record.mounted ? 'mounted' : ''}"></line>`
+    }).join('')
+    return
+  }
+
   const installed = (cabinetData?.imports ?? []).filter((item) => item.status === 'installed')
   const manualGroups = new Map()
   for (const chip of cabinetData?.catalog ?? []) {
@@ -1233,6 +1317,7 @@ async function bootstrap() {
   createWires(status.components)
   render(status)
   setupCabinetInteractions()
+  setupWatchSelect()
   renderCabinet()
   initParticles()
   setInterval(() => refresh(), 1_000)

@@ -1,7 +1,7 @@
 import http from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import {
   access,
   cp,
@@ -84,6 +84,10 @@ const CONTROL_HOST = '127.0.0.1'
 const CONTROL_PORT = Number.parseInt(process.env.DSH_LAB_CONTROL_PORT ?? '3091', 10) || 3091
 const DSH_HOST = '127.0.0.1'
 const DSH_PORT = Number.parseInt(process.env.DSH_LAB_DSH_PORT ?? '3081', 10) || 3081
+const PRODUCTION_URL = process.env.DSH_LAB_PRODUCTION_URL
+  ?? `http://${process.env.DSH_LAB_PRODUCTION_HOST ?? '127.0.0.1'}:${Number.parseInt(process.env.DSH_LAB_PRODUCTION_PORT ?? '3080', 10) || 3080}`
+const PRODUCTION_HOME = process.env.DSH_LAB_PRODUCTION_HOME ?? path.join(homedir(), '.dsh')
+const PRODUCTION_PROFILE = process.env.DSH_LAB_PRODUCTION_PROFILE ?? 'web'
 
 const QWEN_PROVIDER = 'qwen-dashscope'
 const QWEN_MODEL = 'qwen-plus'
@@ -726,6 +730,67 @@ async function probeHttp() {
   }
 }
 
+async function probeProduction(target = PRODUCTION_URL) {
+  let url = target
+  try {
+    url = new URL(target).toString()
+  } catch {
+    url = `http://127.0.0.1:${Number.parseInt(target, 10) || 3080}`
+  }
+  const started = performance.now()
+  try {
+    const response = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(900),
+    })
+    return {
+      url,
+      online: true,
+      status: response.status,
+      latencyMs: Math.max(1, Math.round(performance.now() - started)),
+    }
+  } catch (error) {
+    return { url, online: false, status: null, latencyMs: null, error: error?.name ?? 'unreachable' }
+  }
+}
+
+function watchPortFromUrl(target) {
+  try {
+    return Number.parseInt(new URL(target).port, 10) || 80
+  } catch {
+    return Number.parseInt(target, 10) || 3080
+  }
+}
+
+let productionPidCache = { pid: null, port: null, at: 0 }
+
+function productionListenerPid(target = PRODUCTION_URL) {
+  const port = watchPortFromUrl(target)
+  if (process.platform !== 'win32') return null
+  if (productionPidCache.port === port && Date.now() - productionPidCache.at < 5_000) return productionPidCache.pid
+  let pid = null
+  const result = spawnSync('netstat', ['-ano', '-p', 'TCP'], {
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 4 * 1024 * 1024,
+  })
+  if (result.status === 0) {
+    const wanted = String(port)
+    for (const line of String(result.stdout).split(/\r?\n/)) {
+      const parts = line.trim().split(/\s+/)
+      if (parts.length >= 5 && parts[3] === 'LISTENING' && parts[1].split(':').pop() === wanted) {
+        const parsed = Number.parseInt(parts[4], 10)
+        if (Number.isInteger(parsed)) {
+          pid = parsed
+          break
+        }
+      }
+    }
+  }
+  productionPidCache = { pid, port, at: Date.now() }
+  return pid
+}
+
 async function probeImportedRuntime(record) {
   if (record?.manifest?.name !== '@anionex/dsh-vision-toolkit') return null
   const route = '/_dsh/vision-toolkit/settings'
@@ -1147,15 +1212,36 @@ async function testActiveProvider() {
   throw Object.assign(new Error('no active provider is selected'), { statusCode: 409 })
 }
 
-async function buildStatus() {
-  const [pid, web, probe, stdoutLines, stderrLines, qwenCredential] = await Promise.all([
+function sameWatchTarget(left, right) {
+  try {
+    return new URL(left).host === new URL(right).host
+  } catch {
+    return false
+  }
+}
+
+async function buildStatus(watchTarget = null) {
+  const watch = watchTarget
+    ? String(watchTarget).slice(0, 200)
+    : PRODUCTION_URL
+  const [pid, web, probe, production, stdoutLines, stderrLines, qwenCredential] = await Promise.all([
     currentPid(),
     probeHttp(),
     readJson(PROBE_STATUS_FILE),
+    probeProduction(watch),
     tailFile(DSH_STDOUT),
     tailFile(DSH_STDERR),
     qwenCredentialStatus(),
   ])
+
+  let snapshot = null
+  try {
+    const watchHost = new URL(production.url).hostname
+    const localWatch = ['127.0.0.1', 'localhost', '::1'].includes(watchHost)
+    if (localWatch && !sameWatchTarget(production.url, `http://${DSH_HOST}:${DSH_PORT}`)) {
+      snapshot = await readProductionSnapshot()
+    }
+  } catch {}
 
   const probeAgeMs = probe?.heartbeatAt ? Date.now() - Date.parse(probe.heartbeatAt) : null
   const observedProbe = Boolean(pid && probe?.phase === 'mounted' && probeAgeMs !== null && probeAgeMs < 3_500)
@@ -1199,6 +1285,13 @@ async function buildStatus() {
       routes: Array.isArray(probe?.providers) ? probe.providers : [],
       defaultModel: probe?.defaultModel ?? null,
       qwenCredential,
+    },
+    production: {
+      url: production.url,
+      probe: production,
+      pid: productionListenerPid(watch),
+      snapshot,
+      readonly: true,
     },
     events: state.events.slice(-80).reverse(),
     logs: {
@@ -1300,6 +1393,64 @@ function publicBuild(build) {
     componentCount: build.snapshot
       ? Object.values(build.snapshot.modules ?? {}).filter(Boolean).length + Object.values(build.snapshot.catalogOverrides ?? {}).filter(Boolean).length
       : Object.keys(build.changes ?? {}).length,
+  }
+}
+
+function parseDisabledIds(text) {
+  const disabled = new Set()
+  let currentId = null
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const idMatch = line.match(/^-\s+id:\s*['"]?([^\s'"]+)/)
+    if (idMatch) {
+      currentId = cleanYamlScalar(idMatch[1])
+      continue
+    }
+    if (/^\s+disabled:\s*true\b/.test(line) && currentId) disabled.add(currentId)
+  }
+  return disabled
+}
+
+async function readProductionSnapshot() {
+  try {
+    const profileDir = path.join(PRODUCTION_HOME, 'profiles', PRODUCTION_PROFILE)
+    const manifest = await readJson(path.join(profileDir, 'package.json'))
+    const dependencies = manifest?.dependencies
+    if (!dependencies || typeof dependencies !== 'object' || !Object.keys(dependencies).length) {
+      return { available: false, reason: `no plugin dependencies found in ${PRODUCTION_HOME}` }
+    }
+    const disabledIds = new Set()
+    for (const patchPath of [path.join(profileDir, 'cordis.patch.yml'), path.join(PRODUCTION_HOME, 'cordis.patch.yml')]) {
+      try {
+        for (const id of parseDisabledIds(await readFile(patchPath, 'utf8'))) disabledIds.add(id)
+      } catch {}
+    }
+    const packages = []
+    for (const [name, ref] of Object.entries(dependencies)) {
+      if (name === '@deepseek-ai/dsh') continue
+      const packageDir = path.join(profileDir, 'node_modules', ...name.split('/'))
+      const pkg = await readJson(path.join(packageDir, 'package.json'))
+      let componentIds = []
+      const patchSpec = typeof pkg?.dsh?.bundle?.patch === 'string' ? pkg.dsh.bundle.patch : null
+      if (patchSpec) {
+        try {
+          const patchText = await readFile(path.join(packageDir, patchSpec.replace(/^\.\/?/, '')), 'utf8')
+          componentIds = [...new Set(patchText.split(/\r?\n/)
+            .map((line) => line.match(/^\s*-\s+id:\s*['"]?([^\s'"]+)/)?.[1])
+            .map((id) => id ? cleanYamlScalar(id) : null)
+            .filter(Boolean))]
+        } catch {}
+      }
+      packages.push({
+        name,
+        version: typeof pkg?.version === 'string' ? pkg.version : String(ref),
+        description: typeof pkg?.description === 'string' ? pkg.description.slice(0, 160) : null,
+        componentIds,
+        mounted: componentIds.length > 0 && !componentIds.some((id) => disabledIds.has(id)),
+      })
+    }
+    return { available: true, home: PRODUCTION_HOME, profile: PRODUCTION_PROFILE, packages }
+  } catch (error) {
+    return { available: false, reason: safeErrorMessage(error) }
   }
 }
 
@@ -1967,7 +2118,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && await serveStatic(url.pathname, res)) return
 
     if (req.method === 'GET' && url.pathname === '/api/status') {
-      sendJson(res, 200, await buildStatus())
+      sendJson(res, 200, await buildStatus(url.searchParams.get('watch')))
       return
     }
 

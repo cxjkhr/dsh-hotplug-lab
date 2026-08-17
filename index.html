@@ -7,7 +7,7 @@
   <title>DSH Hot-Plug Reactor</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
+<body data-view="dashboard">
   <canvas id="particle-field" aria-hidden="true"></canvas>
   <div class="noise" aria-hidden="true"></div>
   <div class="scanline" aria-hidden="true"></div>
@@ -31,7 +31,12 @@
       </div>
     </header>
 
-    <section class="stage" aria-label="DSH 模块插拔实验台">
+    <nav class="view-tabs" aria-label="视图切换">
+      <button class="view-tab active" type="button" data-view="dashboard">仪表盘 <small>REACTOR DECK</small></button>
+      <button class="view-tab" type="button" data-view="vault">收藏柜 <small>HARNESS VAULT</small></button>
+    </nav>
+
+    <section class="stage view-dashboard" aria-label="DSH 模块插拔实验台">
       <div class="stage-grid" aria-hidden="true"></div>
       <svg class="wires" viewBox="0 0 1200 720" preserveAspectRatio="none" aria-hidden="true">
         <g id="wire-layer"></g>
@@ -93,7 +98,7 @@
       </aside>
     </section>
 
-    <section class="control-rail">
+    <section class="control-rail view-dashboard">
       <div class="action-group">
         <button class="rail-button primary" id="start-lab" type="button"><span>▶</span> START</button>
         <button class="rail-button" id="restart-lab" type="button"><span>↻</span> RESTART</button>
@@ -106,33 +111,7 @@
       </div>
     </section>
 
-    <section class="scenario-deck" aria-label="可视化实验例子">
-      <div class="scenario-intro">
-        <small>GUIDED FAILURE SCENARIOS</small>
-        <h2>一键看懂后台发生了什么</h2>
-        <p>每个例子会自动拔出、停留观察、再恢复，并打开实时 X-Ray。</p>
-      </div>
-      <button class="scenario-card" type="button" data-scenario="probe">
-        <span class="scenario-number">01</span>
-        <span class="scenario-diagram"><i>PLUGIN</i><b>→</b><i class="fault">HEARTBEAT ×</i></span>
-        <strong>插件销毁</strong>
-        <small>Probe dispose · tools unregister · generation renewal</small>
-      </button>
-      <button class="scenario-card" type="button" data-scenario="cascade">
-        <span class="scenario-number">02</span>
-        <span class="scenario-diagram"><i>TOOLS</i><b>→</b><i class="fault">PROBE ×</i></span>
-        <strong>依赖级联</strong>
-        <small>拔掉 Tool Registry，看依赖它的 Probe 一起退出</small>
-      </button>
-      <button class="scenario-card" type="button" data-scenario="web">
-        <span class="scenario-number">03</span>
-        <span class="scenario-diagram"><i>HOST ✓</i><b>→</b><i class="fault">HTTP ×</i></span>
-        <strong>网页断线，核心不死</strong>
-        <small>3081 offline · PID unchanged · 3091 rescue path</small>
-      </button>
-    </section>
-
-    <section class="observable-lab" aria-label="肉眼可见的热插拔组件">
+    <section class="observable-lab view-dashboard" aria-label="肉眼可见的热插拔组件">
       <div class="observable-rack">
         <div class="observable-head">
           <div>
@@ -174,7 +153,7 @@
       </div>
     </section>
 
-    <section class="harness-vault" aria-label="活体 Harness 收藏柜">
+    <section class="harness-vault view-vault" aria-label="活体 Harness 收藏柜">
       <header class="vault-head">
         <div>
           <small>LIVING HARNESS VAULT // COMPLETE PROFILE CATALOG</small>
@@ -261,7 +240,7 @@
       </div>
     </section>
 
-    <section class="lower-deck">
+    <section class="lower-deck view-dashboard">
       <div class="timeline-panel">
         <div class="panel-head compact">
           <div><small>FIBER LIFECYCLE FEED</small><h2>插拔事件流</h2></div>

@@ -135,7 +135,6 @@ let current = null
 let cards = new Map()
 let busy = new Set()
 let demoRunning = false
-let scenarioRunning = false
 let cabinetData = null
 let selectedChipId = null
 let cabinetBusy = false
@@ -1013,6 +1012,14 @@ document.querySelector('#close-logs').addEventListener('click', () => logDialog.
 document.querySelector('#close-impact').addEventListener('click', () => document.querySelector('#impact-hud').classList.remove('visible'))
 document.querySelector('#reload-preview').addEventListener('click', reloadPreview)
 
+document.querySelectorAll('.view-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.view-tab').forEach((item) => item.classList.toggle('active', item === tab))
+    document.body.dataset.view = tab.dataset.view
+    window.scrollTo({ top: 0 })
+  })
+})
+
 async function setWithXray(id, enabled, pause = 2_400) {
   const before = structuredClone(current)
   showImpact(id, enabled, before, null, 'applying')
@@ -1022,39 +1029,6 @@ async function setWithXray(id, enabled, pause = 2_400) {
   if (after) showImpact(id, enabled, before, after)
   await wait(Math.max(0, pause - 1_650))
 }
-
-async function runScenario(name) {
-  if (scenarioRunning || demoRunning) return
-  scenarioRunning = true
-  const buttons = [...document.querySelectorAll('.scenario-card')]
-  buttons.forEach((button) => { button.disabled = true })
-  showToast('GUIDED SCENARIO', name === 'probe' ? '插件销毁与重生' : name === 'cascade' ? '工具注册表依赖级联' : 'Web 表面断线，Host 生存')
-  try {
-    if (name === 'probe') {
-      await setWithXray('hotplug-probe', false, 3_200)
-      await setWithXray('hotplug-probe', true, 3_200)
-    } else if (name === 'cascade') {
-      await setWithXray('tools', false, 3_800)
-      await setWithXray('tools', true, 4_200)
-    } else if (name === 'web') {
-      await setWithXray('webserver', false, 3_500)
-      await setWithXray('webserver', true, 3_800)
-    }
-    showToast('SCENARIO COMPLETE', '实验模块已经恢复')
-  } catch (error) {
-    showToast('SCENARIO INTERRUPTED', error.message, true)
-    await api('/api/reset').catch(() => {})
-    await wait(2_000)
-    await refresh({ quiet: false })
-  } finally {
-    scenarioRunning = false
-    buttons.forEach((button) => { button.disabled = false })
-  }
-}
-
-document.querySelectorAll('.scenario-card').forEach((button) => {
-  button.addEventListener('click', () => runScenario(button.dataset.scenario))
-})
 
 document.querySelector('#demo-sequence').addEventListener('click', async (event) => {
   if (demoRunning) return
